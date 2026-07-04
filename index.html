@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Neon Finger Racer - Hand Tracking Arcade Game</title>
+  <!-- Google Fonts for Arcade / Sci-Fi Aesthetic -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&family=Inter:wght@300;500;700&display=swap" rel="stylesheet">
+  <!-- Stylesheet -->
+  <link rel="stylesheet" href="style.css">
+  
+  <!-- MediaPipe Hands & Camera Utils CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+</head>
+<body>
+  <!-- Main Application Wrapper -->
+  <div id="app-wrapper">
+    <!-- Game Container (Aspect ratio locked or full screen) -->
+    <div id="game-container">
+      
+      <!-- Video Element for MediaPipe (Hidden, processed in background) -->
+      <video id="webcam" autoplay playsinline></video>
+      
+      <!-- Canvas for Rendering the Game Elements (Stars, Spaceship, Obstacles, Particles) -->
+      <canvas id="game-canvas"></canvas>
+      
+      <!-- Camera Preview PIP (Picture in Picture) Overlay -->
+      <div id="camera-pip" class="glass-panel">
+        <div class="pip-header">
+          <span>CAM FEED</span>
+          <div class="indicator" id="tracking-indicator"></div>
+        </div>
+        <div class="pip-body">
+          <canvas id="pip-canvas"></canvas>
+        </div>
+      </div>
+      
+      <!-- Heads Up Display (HUD) - Always visible during gameplay -->
+      <div id="hud" class="hud-layer hidden">
+        <div class="hud-top">
+          <div class="hud-group">
+            <span class="hud-label">SCORE</span>
+            <span class="hud-value neon-text-blue" id="hud-score">000000</span>
+          </div>
+          <div class="hud-group center-hud">
+            <span class="hud-label">MULTIPLIER</span>
+            <span class="hud-value neon-text-green" id="hud-multiplier">x1</span>
+          </div>
+          <div class="hud-group">
+            <span class="hud-label">LEVEL</span>
+            <span class="hud-value neon-text-pink" id="hud-level">1</span>
+          </div>
+        </div>
+        
+        <!-- Active Powerup Indicator -->
+        <div id="powerup-status" class="hidden">
+          <div class="powerup-timer-bar">
+            <div id="powerup-timer-progress"></div>
+          </div>
+          <span id="powerup-name">SHIELD ACTIVE</span>
+        </div>
+        
+        <div class="hud-controls">
+          <button id="btn-hud-pause" class="icon-btn" title="Pause Game">
+            <svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+          </button>
+          <button id="btn-hud-sound" class="icon-btn" title="Toggle Sound">
+            <svg id="sound-on-icon" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+            <svg id="sound-off-icon" class="hidden" viewBox="0 0 24 24"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.21.05-.42.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>
+          </button>
+          <button id="btn-hud-pip" class="icon-btn" title="Toggle Cam Feed">
+            <svg viewBox="0 0 24 24"><path d="M21 3H3c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H3V5h18v14zm-10-7h9v6h-9z"/></svg>
+          </button>
+          <button id="btn-hud-fullscreen" class="icon-btn" title="Toggle Fullscreen">
+            <svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+          </button>
+        </div>
+      </div>
+      
+      <!-- SCREEN OVERLAYS -->
+      
+      <!-- 1. Start Screen -->
+      <div id="start-screen" class="screen-overlay">
+        <div class="title-container">
+          <h1 class="neon-text-cyan glow-animate">NEON RACER</h1>
+          <h2 class="subtitle neon-text-magenta">FINGER TRACKING ARCADE</h2>
+        </div>
+        
+        <div class="card glass-panel" id="loading-card">
+          <div class="loader"></div>
+          <p id="loading-status">INITIALIZING NEURAL NETWORKS...</p>
+        </div>
+        
+        <div class="card glass-panel hidden" id="menu-card">
+          <div class="high-score-container">
+            <span class="label">LEADERBOARD TOP</span>
+            <span class="value neon-text-yellow" id="menu-high-score">000000</span>
+          </div>
+          
+          <div class="instructions-container">
+            <h3>HOW TO PLAY</h3>
+            <div class="instructions-steps">
+              <div class="step">
+                <div class="step-icon">
+                  <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 17h-2v-2h2v2zm2.07-7.75l-.9.92C13.45 12.9 13 13.5 13 15h-2v-.5c0-1.1.45-2.1 1.17-2.83l1.24-1.26c.37-.36.59-.86.59-1.41 0-1.1-.9-2-2-2s-2 .9-2 2H7c0-2.76 2.24-5 5-5s5 2.24 5 5c0 1.04-.42 1.99-1.07 2.75z"/></svg>
+                </div>
+                <p>Allow camera access. Mirror position represents your hands.</p>
+              </div>
+              <div class="step">
+                <div class="step-icon">
+                  <!-- Hand/Index finger icon -->
+                  <svg viewBox="0 0 24 24"><path d="M9 11.24V7.5C9 6.12 10.12 5 11.5 5S14 6.12 14 7.5v3.74c1.21-.81 2-2.18 2-3.74C16 5.01 13.99 3 11.5 3S7 5.01 7 7.5c0 1.56.79 2.93 2 3.74zm7.3 3.32l-2.88-1.44c-.3-.15-.65-.17-.97-.07L11 13.5v-6c0-.83-.67-1.5-1.5-1.5S8 6.67 8 7.5v10.74l-3.43-.72c-.08-.01-.15-.02-.23-.02-.31 0-.6.13-.8.35l-.84.85 4.87 4.89c.3.3.71.41 1.12.41h7.3c.75 0 1.39-.51 1.55-1.24l1.2-5.4c.15-.67-.18-1.37-.77-1.68z"/></svg>
+                </div>
+                <p>Raise your <strong>Index Finger</strong>. Keep other fingers curled.</p>
+              </div>
+              <div class="step">
+                <div class="step-icon">
+                  <svg viewBox="0 0 24 24"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-15h-2v6h6v-2h-4V7z"/></svg>
+                </div>
+                <p>Dodge obstacles (Red) and collect powerups (Yellow/Green).</p>
+              </div>
+            </div>
+          </div>
+          
+          <button id="btn-start" class="btn-neon neon-border-cyan">
+            <span>ENGAGE ENGINE</span>
+          </button>
+        </div>
+      </div>
+      
+      <!-- 2. Countdown Screen -->
+      <div id="countdown-screen" class="screen-overlay hidden">
+        <span id="countdown-number">3</span>
+      </div>
+      
+      <!-- 3. Pause Screen -->
+      <div id="pause-screen" class="screen-overlay hidden">
+        <div class="card glass-panel text-center">
+          <h2 class="neon-text-yellow">SYSTEM PAUSED</h2>
+          <p>Hand tracking is suspended.</p>
+          <div class="button-group-vertical">
+            <button id="btn-resume" class="btn-neon neon-border-green">
+              <span>RESUME</span>
+            </button>
+            <button id="btn-pause-restart" class="btn-neon-secondary">
+              <span>ABORT & RESTART</span>
+            </button>
+          </div>
+        </div>
+      </div>
+      
+      <!-- 4. Hand Lost Screen (Auto Pause) -->
+      <div id="hand-lost-screen" class="screen-overlay hidden">
+        <div class="card glass-panel text-center warning-card">
+          <div class="scanner-line"></div>
+          <h2 class="neon-text-pink warning-glow">TRACKING LOST</h2>
+          <p>Index finger not detected. Place hand within camera view.</p>
+          <div class="hand-silhouette">
+            <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
+          </div>
+        </div>
+      </div>
+      
+      <!-- 5. Game Over Screen -->
+      <div id="gameover-screen" class="screen-overlay hidden">
+        <div class="card glass-panel text-center">
+          <h1 class="neon-text-pink title-large">MISSION FAILED</h1>
+          <p class="flavor-text text-muted">COLLISION DETECTED. CORE OVERLOAD.</p>
+          
+          <div class="results-table">
+            <div class="result-row">
+              <span class="label">FINAL SCORE</span>
+              <span class="value neon-text-blue" id="go-score">000000</span>
+            </div>
+            <div class="result-row">
+              <span class="label">TIME SURVIVED</span>
+              <span class="value neon-text-magenta" id="go-time">0m 00s</span>
+            </div>
+            <div class="result-row">
+              <span class="label">PEAK LEVEL</span>
+              <span class="value neon-text-green" id="go-level">1</span>
+            </div>
+            <div class="result-row highlight-row" id="new-high-score-tag">
+              <span class="new-tag-text neon-text-yellow animate-pulse">NEW RECORD DETECTED</span>
+            </div>
+          </div>
+          
+          <div class="button-group-vertical">
+            <button id="btn-restart" class="btn-neon neon-border-cyan">
+              <span>RESTART ENGINE</span>
+            </button>
+            <button id="btn-menu" class="btn-neon-secondary">
+              <span>RETURN TO DOCK</span>
+            </button>
+          </div>
+        </div>
+      </div>
+      
+      <!-- 6. Camera Blocked Error Screen -->
+      <div id="error-screen" class="screen-overlay hidden">
+        <div class="card glass-panel text-center error-card">
+          <h2 class="neon-text-pink">WEBCAM REQUIRED</h2>
+          <p id="error-message">This simulator requires access to your camera to track your finger.</p>
+          <div class="error-steps">
+            <h4>HOW TO RESOLVE:</h4>
+            <ol>
+              <li>Click the camera icon in your browser's address bar.</li>
+              <li>Change permissions to <strong>"Allow"</strong>.</li>
+              <li>Refresh this page to re-engage sensors.</li>
+            </ol>
+          </div>
+          <button onclick="location.reload()" class="btn-neon neon-border-pink">
+            <span>RETRY SENSORS</span>
+          </button>
+        </div>
+      </div>
+      
+    </div>
+  </div>
+  <!-- Application JS Code -->
+  <script src="script.js"></script>
+</body>
+</html>
